@@ -58,12 +58,12 @@ pub fn query_tx(chain_dir: &Path, sqlite_path: &Path, tx_hash_hex: &str) -> anyh
     // Rows imported by the seed are all stamped with the ledger stable tip slot of the seed
     // moment instead of their true creation slot — the true creating block of such a
     // transaction is unknowable from a current-only index. Refuse to scan the wrong block.
-    if let Some(seed_slot) = seed_slot(&conn)? {
-        if created_slot <= seed_slot {
-            bail!(
-                "transaction {tx_hash_hex} predates the index seed point (seed slot {seed_slot}) - its creating block is not recoverable from a current-only index"
-            );
-        }
+    if let Some(seed_slot) = seed_slot(&conn)?
+        && created_slot <= seed_slot
+    {
+        bail!(
+            "transaction {tx_hash_hex} predates the index seed point (seed slot {seed_slot}) - its creating block is not recoverable from a current-only index"
+        );
     }
 
     let (block_hash_bytes, height, epoch): (Vec<u8>, i64, i64) = conn
