@@ -49,6 +49,8 @@ enum Commands {
     Follow(FollowArgs),
     /// Render full details of one transaction from the raw block body in the chain database.
     Tx(TxArgs),
+    /// Render the transaction that spent a given output, recovered by scanning the spending block.
+    SpentBy(SpentByArgs),
 }
 
 #[derive(Debug, Clone, Args)]
@@ -127,6 +129,29 @@ struct TxArgs {
 }
 
 #[derive(Debug, Clone, Args)]
+struct SpentByArgs {
+    /// Hash in hex of the transaction that created the output.
+    #[arg(long)]
+    tx: String,
+
+    /// Index of the output inside the creating transaction.
+    #[arg(long)]
+    index: u16,
+
+    /// Chain RocksDB directory. Defaults to Amaru's network-specific chain directory.
+    #[arg(long)]
+    chain_dir: Option<PathBuf>,
+
+    /// SQLite index path, used to locate the block that spent the output.
+    #[arg(long, default_value = "amaru-indexer.sqlite")]
+    sqlite: PathBuf,
+
+    /// Cardano network: mainnet, preprod, preview, or testnet_<magic>.
+    #[arg(long, default_value = "preprod")]
+    network: String,
+}
+
+#[derive(Debug, Clone, Args)]
 struct VerifyArgs {
     /// SQLite index path.
     #[arg(long, default_value = "amaru-indexer.sqlite")]
@@ -153,6 +178,7 @@ fn main() -> anyhow::Result<()> {
         Commands::Account(args) => account_command(&args),
         Commands::Follow(args) => follow_command(&args),
         Commands::Tx(args) => tx_command(&args),
+        Commands::SpentBy(args) => spent_by_command(&args),
     }
 }
 
@@ -312,6 +338,15 @@ fn tx_command(args: &TxArgs) -> anyhow::Result<()> {
     let chain_dir = args.chain_dir.clone().unwrap_or_else(|| PathBuf::from(default_chain_dir(network)));
     let report = tx::query_tx(&chain_dir, &args.sqlite, &args.tx).context("query transaction")?;
     println!("{}", serde_json::to_string_pretty(&report).context("render transaction report")?);
+    Ok(())
+}
+
+fn spent_by_command(args: &SpentByArgs) -> anyhow::Result<()> {
+    let network = args.network.parse::<NetworkName>().map_err(|error: String| anyhow::anyhow!(error))?;
+    let chain_dir = args.chain_dir.clone().unwrap_or_else(|| PathBuf::from(default_chain_dir(network)));
+    let report =
+        tx::query_spent_by(&chain_dir, &args.sqlite, &args.tx, args.index).context("query spending transaction")?;
+    println!("{}", serde_json::to_string_pretty(&report).context("render spending transaction report")?);
     Ok(())
 }
 
