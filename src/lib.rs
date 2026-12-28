@@ -22,6 +22,7 @@ pub mod follow;
 pub mod reconcile;
 pub mod schema;
 pub mod seed;
+pub mod tx;
 pub mod types;
 
 pub use config::{DEFAULT_SEED_BATCH_SIZE, default_mode, validate_config};

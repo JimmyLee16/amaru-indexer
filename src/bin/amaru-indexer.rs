@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use amaru_indexer::{
     DEFAULT_SEED_BATCH_SIZE, IndexerConfig, IndexerMode, ReconcileAction, account, backfill, export, follow, reconcile,
-    schema, seed, validate_config,
+    schema, seed, tx, validate_config,
 };
 use amaru_kernel::NetworkName;
 use amaru_ledger::store::ReadStore;
@@ -47,6 +47,8 @@ enum Commands {
     /// Index continuously without embedding a node: poll the chain database read-only
     /// alongside an independently running Amaru node.
     Follow(FollowArgs),
+    /// Render full details of one transaction from the raw block body in the chain database.
+    Tx(TxArgs),
 }
 
 #[derive(Debug, Clone, Args)]
@@ -106,6 +108,25 @@ struct StoreArgs {
 }
 
 #[derive(Debug, Clone, Args)]
+struct TxArgs {
+    /// Transaction hash in hex.
+    #[arg(long)]
+    tx: String,
+
+    /// Chain RocksDB directory. Defaults to Amaru's network-specific chain directory.
+    #[arg(long)]
+    chain_dir: Option<PathBuf>,
+
+    /// SQLite index path, used to locate the block that created the transaction's outputs.
+    #[arg(long, default_value = "amaru-indexer.sqlite")]
+    sqlite: PathBuf,
+
+    /// Cardano network: mainnet, preprod, preview, or testnet_<magic>.
+    #[arg(long, default_value = "preprod")]
+    network: String,
+}
+
+#[derive(Debug, Clone, Args)]
 struct VerifyArgs {
     /// SQLite index path.
     #[arg(long, default_value = "amaru-indexer.sqlite")]
@@ -131,6 +152,7 @@ fn main() -> anyhow::Result<()> {
         Commands::ExportSnapshot(args) => export_command(&args),
         Commands::Account(args) => account_command(&args),
         Commands::Follow(args) => follow_command(&args),
+        Commands::Tx(args) => tx_command(&args),
     }
 }
 
@@ -282,6 +304,14 @@ fn account_command(args: &AccountArgs) -> anyhow::Result<()> {
         "drep": report.drep,
     });
     println!("{}", serde_json::to_string_pretty(&output).context("render account report")?);
+    Ok(())
+}
+
+fn tx_command(args: &TxArgs) -> anyhow::Result<()> {
+    let network = args.network.parse::<NetworkName>().map_err(|error: String| anyhow::anyhow!(error))?;
+    let chain_dir = args.chain_dir.clone().unwrap_or_else(|| PathBuf::from(default_chain_dir(network)));
+    let report = tx::query_tx(&chain_dir, &args.sqlite, &args.tx).context("query transaction")?;
+    println!("{}", serde_json::to_string_pretty(&report).context("render transaction report")?);
     Ok(())
 }
 
